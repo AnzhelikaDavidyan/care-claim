@@ -6,12 +6,8 @@ import { EmptyState, ErrorState } from '../../../shared/ui/StatePanel'
 import { DoctorCard } from '../components/DoctorCard'
 import { DoctorsFilters } from '../components/DoctorsFilters'
 import { DoctorsGrid, DoctorsGridSkeleton } from '../components/DoctorsGrid'
-import { SPECIALTIES, type Doctor, type Specialty } from '../types'
+import { isSpecialty, type Doctor, type Specialty } from '../types'
 import './DoctorsPage.css'
-
-function isSpecialty(value: string): value is Specialty {
-  return (SPECIALTIES as readonly string[]).includes(value)
-}
 
 export function DoctorsPage() {
   const [doctors, setDoctors] = useState<Doctor[]>([])
