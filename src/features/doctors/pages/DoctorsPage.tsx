@@ -1,49 +1,26 @@
-import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { fetchDoctors } from '../../../api/doctors'
 import { useDebounce } from '../../../shared/hooks/useDebounce'
+import { errorMessage } from '../../../shared/lib/errorMessage'
 import { EmptyState, ErrorState } from '../../../shared/ui/StatePanel'
 import { DoctorCard } from '../components/DoctorCard'
 import { DoctorsFilters } from '../components/DoctorsFilters'
 import { DoctorsGrid, DoctorsGridSkeleton } from '../components/DoctorsGrid'
-import { isSpecialty, type Doctor, type Specialty } from '../types'
+import { useGetDoctorsQuery } from '../doctorsApi'
+import { isSpecialty, type Specialty } from '../types'
 import './DoctorsPage.css'
 
 export function DoctorsPage() {
-  const [doctors, setDoctors] = useState<Doctor[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') ?? ''
   const debouncedQuery = useDebounce(query, 300)
   const rawSpecialty = searchParams.get('specialty') ?? ''
   const specialty: Specialty | '' = isSpecialty(rawSpecialty) ? rawSpecialty : ''
 
-  useEffect(() => {
-    const controller = new AbortController()
-
-    fetchDoctors({ q: debouncedQuery, specialty }, controller.signal)
-      .then((data) => setDoctors(data))
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return
-        setError(err instanceof Error ? err.message : 'Something went wrong')
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsLoading(false)
-      })
-
-    return () => controller.abort()
-  }, [reloadKey, debouncedQuery, specialty])
-
-  const startLoading = () => {
-    setIsLoading(true)
-    setError(null)
-  }
+  const { currentData: doctors = [], error, isFetching, refetch } = useGetDoctorsQuery({ q: debouncedQuery, specialty })
+  const isLoading = isFetching || query !== debouncedQuery
 
   const onRetry = () => {
-    startLoading()
-    setReloadKey((key) => key + 1)
+    void refetch()
   }
 
   const updateParam = (key: string, value: string, replace = false) => {
@@ -59,17 +36,14 @@ export function DoctorsPage() {
   }
 
   const onQueryChange = (value: string) => {
-    startLoading()
     updateParam('q', value, true)
   }
 
   const onSpecialtyChange = (value: Specialty | '') => {
-    startLoading()
     updateParam('specialty', value)
   }
 
   const onClearSearch = () => {
-    startLoading()
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)
       next.delete('q')
@@ -103,7 +77,7 @@ export function DoctorsPage() {
             </button>
           }
         >
-          {error}
+          {errorMessage(error)}
         </ErrorState>
       ) : doctors.length === 0 ? (
         <EmptyState
