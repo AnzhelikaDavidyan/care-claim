@@ -1,5 +1,5 @@
 import { api } from '../../app/api'
-import type { Doctor, Specialty } from './types'
+import type { Doctor, NewDoctor, Specialty } from './types'
 
 export interface DoctorFilters {
     q: string
@@ -18,7 +18,27 @@ export const doctorsApi = api.injectEndpoints({
                 ...(result ?? []).map(({ id }) => ({ type: 'Doctor' as const, id })),
             ],
         }),
+        createDoctor: build.mutation<Doctor, NewDoctor>({
+            query: (body) => ({ url: '/doctors', method: 'POST', body }),
+            invalidatesTags: (_result, error) => (error ? [] : [{ type: 'Doctor', id: 'LIST' }]),
+        }),
+        updateDoctor: build.mutation<Doctor, Doctor>({
+            query: ({ id, ...body }) => ({ url: `/doctors/${id}`, method: 'PUT', body }),
+            invalidatesTags: (_result, error, { id }) =>
+                error ? [] : [{ type: 'Doctor', id }, { type: 'Doctor', id: 'LIST' }],
+        }),
+
+        deleteDoctor: build.mutation<void, string>({
+            query: (id) => ({ url: `/doctors/${id}`, method: 'DELETE' }),
+            invalidatesTags: (_result, error, id) =>
+                error ? [] : [{ type: 'Doctor', id }, { type: 'Doctor', id: 'LIST' }],
+        }),
     }),
 })
 
-export const { useGetDoctorsQuery } = doctorsApi
+export const {
+    useGetDoctorsQuery,
+    useCreateDoctorMutation,
+    useUpdateDoctorMutation,
+    useDeleteDoctorMutation,
+} = doctorsApi
