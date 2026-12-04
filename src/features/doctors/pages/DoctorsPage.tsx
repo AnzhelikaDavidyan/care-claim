@@ -35,8 +35,12 @@ export function DoctorsPage() {
   const rawSpecialty = searchParams.get('specialty') ?? ''
   const specialty: Specialty | '' = isSpecialty(rawSpecialty) ? rawSpecialty : ''
 
-  const { currentData: doctors = [], error, isFetching, refetch } = useGetDoctorsQuery({ q: debouncedQuery, specialty })
-  const isLoading = isFetching || query !== debouncedQuery
+  const { currentData, error, isFetching, refetch } = useGetDoctorsQuery({ q: debouncedQuery, specialty })
+  const doctors = currentData ?? []
+  // Skeletons only when there is nothing to show for these filters yet (first load, new filters, Retry).
+  // A refetch after add/edit/delete keeps the cards on screen: rebuilding them would flash the grid
+  // and remove the Edit button that should get focus back when the modal closes.
+  const isLoading = (isFetching && currentData === undefined) || query !== debouncedQuery
 
   const [dialog, setDialog] = useState<DoctorDialog | null>(null)
   const [dialogError, setDialogError] = useState('')
