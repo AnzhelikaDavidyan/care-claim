@@ -1,0 +1,23 @@
+.doctor-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Keyed off aria-invalid, so the red border and what a screen reader hears always agree. */
+.field__control[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.field__error,
+.doctor-form__server-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-danger);
+}
+
+.doctor-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

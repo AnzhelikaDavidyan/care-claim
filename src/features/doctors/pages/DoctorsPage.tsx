@@ -1,13 +1,22 @@
+import type { SerializedError } from '@reduxjs/toolkit'
+import type { FetchBaseQueryError } from '@reduxjs/toolkit/query'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useDebounce } from '../../../shared/hooks/useDebounce'
 import { errorMessage } from '../../../shared/lib/errorMessage'
+import { Modal } from '../../../shared/ui/Modal'
 import { EmptyState, ErrorState } from '../../../shared/ui/StatePanel'
 import { DoctorCard } from '../components/DoctorCard'
+import { DoctorForm } from '../components/DoctorForm'
 import { DoctorsFilters } from '../components/DoctorsFilters'
 import { DoctorsGrid, DoctorsGridSkeleton } from '../components/DoctorsGrid'
-import { useGetDoctorsQuery } from '../doctorsApi'
-import { isSpecialty, type Specialty } from '../types'
+import type { DoctorFormValues } from '../doctorSchema'
+import { useCreateDoctorMutation, useGetDoctorsQuery, useUpdateDoctorMutation } from '../doctorsApi'
+import { isSpecialty, type Doctor, type Specialty } from '../types'
 import './DoctorsPage.css'
+
+/** Which modal is open. `null` means none. */
+type DoctorDialog = { mode: 'create' } | { mode: 'edit'; doctor: Doctor }
 
 export function DoctorsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -18,6 +27,36 @@ export function DoctorsPage() {
 
   const { currentData: doctors = [], error, isFetching, refetch } = useGetDoctorsQuery({ q: debouncedQuery, specialty })
   const isLoading = isFetching || query !== debouncedQuery
+
+  const [dialog, setDialog] = useState<DoctorDialog | null>(null)
+  const [saveError, setSaveError] = useState('')
+  const [createDoctor, { isLoading: isCreating }] = useCreateDoctorMutation()
+  const [updateDoctor, { isLoading: isUpdating }] = useUpdateDoctorMutation()
+  const isSaving = isCreating || isUpdating
+
+  const openDialog = (next: DoctorDialog) => {
+    setSaveError('')
+    setDialog(next)
+  }
+
+  const closeDialog = () => {
+    // Keep it open while saving: the user should see whether the save worked.
+    if (!isSaving) setDialog(null)
+  }
+
+  const onSave = async (values: DoctorFormValues) => {
+    if (!dialog) return
+    setSaveError('')
+    try {
+      // unwrap() turns RTK Query's { data } | { error } result into a value or a thrown error.
+      if (dialog.mode === 'edit') await updateDoctor({ ...values, id: dialog.doctor.id }).unwrap()
+      else await createDoctor(values).unwrap()
+      setDialog(null)
+    } catch (error) {
+      // unwrap() rejects with exactly these two error types.
+      setSaveError(errorMessage(error as FetchBaseQueryError | SerializedError))
+    }
+  }
 
   const onRetry = () => {
     void refetch()
@@ -61,7 +100,9 @@ export function DoctorsPage() {
             {!isLoading && !error && `${doctors.length} doctors · `}book an appointment or manage the list
           </p>
         </div>
-        {/* T2 adds the "Add doctor" button here. */}
+        <button type="button" className="btn btn--primary" onClick={() => openDialog({ mode: 'create' })}>
+          Add doctor
+        </button>
       </header>
 
       <DoctorsFilters query={query} specialty={specialty} onQueryChange={onQueryChange} onSpecialtyChange={onSpecialtyChange} />
@@ -93,9 +134,21 @@ export function DoctorsPage() {
       ) : (
         <DoctorsGrid>
           {doctors.map((doctor) => (
-            <DoctorCard key={doctor.id} doctor={doctor} />
+            <DoctorCard key={doctor.id} doctor={doctor} onEdit={(d) => openDialog({ mode: 'edit', doctor: d })} />
           ))}
         </DoctorsGrid>
+      )}
+
+      {dialog && (
+        <Modal title={dialog.mode === 'edit' ? 'Edit doctor' : 'Add doctor'} onClose={closeDialog}>
+          <DoctorForm
+            initialValues={dialog.mode === 'edit' ? dialog.doctor : undefined}
+            submitLabel={dialog.mode === 'edit' ? 'Save changes' : 'Add doctor'}
+            onSubmit={onSave}
+            onCancel={closeDialog}
+            serverError={saveError}
+          />
+        </Modal>
       )}
     </section>
   )
