@@ -78,6 +78,17 @@ h3 {
   color: #fff;
 }
 
+.btn--danger {
+  border: 0;
+  background: var(--color-danger);
+  color: #fff;
+}
+
+.btn--danger:hover {
+  background: var(--color-danger-dark);
+  color: #fff;
+}
+
 .btn--icon {
   width: 44px;
   padding: 0;

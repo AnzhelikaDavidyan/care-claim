@@ -1,0 +1,23 @@
+.delete-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.delete-confirm__text {
+  margin: 0;
+  font-size: 15px;
+  color: var(--color-text-muted);
+}
+
+.delete-confirm__error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-danger);
+}
+
+.delete-confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

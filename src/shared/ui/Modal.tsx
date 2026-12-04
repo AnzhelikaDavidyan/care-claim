@@ -10,7 +10,7 @@ interface ModalProps {
 
 /**
  * A modal on the native <dialog>. showModal() gives us, for free: the backdrop, a focus trap,
- * an inert page behind it, Esc, and focus going back to the button that opened it.
+ * an inert page behind it, and Esc. Focus going back to the opener we do ourselves (see the cleanup).
  * Open = mounted: render it with `{isOpen && <Modal …/>}`.
  */
 export function Modal({ title, onClose, children }: ModalProps) {
@@ -19,10 +19,20 @@ export function Modal({ title, onClose, children }: ModalProps) {
 
   useEffect(() => {
     const dialog = ref.current
+    // The button that opened the modal: it still has focus, since showModal() has not run yet.
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     dialog?.showModal()
-    // showModal() focuses the first focusable element, which is the Close button. Start in the first field instead.
-    dialog?.querySelector<HTMLElement>('input, select, textarea')?.focus()
-    return () => dialog?.close()
+    // showModal() focuses the first focusable element, which is the Close button. Start on the element the
+    // content marked with data-autofocus (e.g. Cancel in a confirm), else in the first field.
+    const initial =
+      dialog?.querySelector<HTMLElement>('[data-autofocus]') ?? dialog?.querySelector<HTMLElement>('input, select, textarea')
+    initial?.focus()
+    return () => {
+      dialog?.close()
+      // The browser would return focus on close(), but React has already removed the <dialog> from the page
+      // by the time this cleanup runs, and a removed dialog returns focus nowhere (it falls to <body>).
+      opener?.focus()
+    }
   }, [])
 
   return (

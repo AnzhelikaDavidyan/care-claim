@@ -1,22 +1,32 @@
 import type { SerializedError } from '@reduxjs/toolkit'
 import type { FetchBaseQueryError } from '@reduxjs/toolkit/query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useDebounce } from '../../../shared/hooks/useDebounce'
 import { errorMessage } from '../../../shared/lib/errorMessage'
 import { Modal } from '../../../shared/ui/Modal'
 import { EmptyState, ErrorState } from '../../../shared/ui/StatePanel'
+import { DeleteDoctorConfirm } from '../components/DeleteDoctorConfirm'
 import { DoctorCard } from '../components/DoctorCard'
 import { DoctorForm } from '../components/DoctorForm'
 import { DoctorsFilters } from '../components/DoctorsFilters'
 import { DoctorsGrid, DoctorsGridSkeleton } from '../components/DoctorsGrid'
 import type { DoctorFormValues } from '../doctorSchema'
-import { useCreateDoctorMutation, useGetDoctorsQuery, useUpdateDoctorMutation } from '../doctorsApi'
+import { useCreateDoctorMutation, useDeleteDoctorMutation, useGetDoctorsQuery, useUpdateDoctorMutation } from '../doctorsApi'
 import { isSpecialty, type Doctor, type Specialty } from '../types'
 import './DoctorsPage.css'
 
 /** Which modal is open. `null` means none. */
-type DoctorDialog = { mode: 'create' } | { mode: 'edit'; doctor: Doctor }
+type DoctorDialog = { mode: 'create' } | { mode: 'edit'; doctor: Doctor } | { mode: 'delete'; doctor: Doctor }
+
+const DIALOG_TITLES: Record<DoctorDialog['mode'], string> = {
+  create: 'Add doctor',
+  edit: 'Edit doctor',
+  delete: 'Delete doctor?',
+}
+
+/** unwrap() rejects with exactly these two error types. */
+type MutationError = FetchBaseQueryError | SerializedError
 
 export function DoctorsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -29,32 +39,58 @@ export function DoctorsPage() {
   const isLoading = isFetching || query !== debouncedQuery
 
   const [dialog, setDialog] = useState<DoctorDialog | null>(null)
-  const [saveError, setSaveError] = useState('')
+  const [dialogError, setDialogError] = useState('')
   const [createDoctor, { isLoading: isCreating }] = useCreateDoctorMutation()
   const [updateDoctor, { isLoading: isUpdating }] = useUpdateDoctorMutation()
-  const isSaving = isCreating || isUpdating
+  const [deleteDoctor, { isLoading: isDeleting }] = useDeleteDoctorMutation()
+  const isBusy = isCreating || isUpdating || isDeleting
+
+  // After a delete, the card whose button opened the modal is gone, so focus would fall back to <body>.
+  // We move it to the page heading instead, once the modal has closed (see the effect below).
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const focusHeadingOnClose = useRef(false)
+
+  useEffect(() => {
+    // Runs after the Modal's cleanup (which hands focus back to the deleted card's button), so ours wins.
+    if (dialog === null && focusHeadingOnClose.current) {
+      focusHeadingOnClose.current = false
+      headingRef.current?.focus()
+    }
+  }, [dialog])
 
   const openDialog = (next: DoctorDialog) => {
-    setSaveError('')
+    setDialogError('')
     setDialog(next)
   }
 
   const closeDialog = () => {
-    // Keep it open while saving: the user should see whether the save worked.
-    if (!isSaving) setDialog(null)
+    // Keep it open while a request runs: the user should see whether it worked.
+    if (!isBusy) setDialog(null)
   }
 
   const onSave = async (values: DoctorFormValues) => {
-    if (!dialog) return
-    setSaveError('')
+    if (!dialog || dialog.mode === 'delete') return
+    setDialogError('')
     try {
       // unwrap() turns RTK Query's { data } | { error } result into a value or a thrown error.
       if (dialog.mode === 'edit') await updateDoctor({ ...values, id: dialog.doctor.id }).unwrap()
       else await createDoctor(values).unwrap()
       setDialog(null)
     } catch (error) {
-      // unwrap() rejects with exactly these two error types.
-      setSaveError(errorMessage(error as FetchBaseQueryError | SerializedError))
+      setDialogError(errorMessage(error as MutationError))
+    }
+  }
+
+  const onConfirmDelete = async () => {
+    if (dialog?.mode !== 'delete') return
+    setDialogError('')
+    try {
+      await deleteDoctor(dialog.doctor.id).unwrap()
+      focusHeadingOnClose.current = true
+      setDialog(null)
+    } catch (error) {
+      // 409: the doctor has upcoming bookings. The server's message says so; the modal stays open to show it.
+      setDialogError(errorMessage(error as MutationError))
     }
   }
 
@@ -95,7 +131,10 @@ export function DoctorsPage() {
     <section className="doctors-page">
       <header className="doctors-page__header">
         <div>
-          <h1 className="doctors-page__title">Doctors</h1>
+          {/* tabIndex -1: focusable from code (after a delete), but not a Tab stop. */}
+          <h1 ref={headingRef} tabIndex={-1} className="doctors-page__title">
+            Doctors
+          </h1>
           <p className="doctors-page__subtitle">
             {!isLoading && !error && `${doctors.length} doctors · `}book an appointment or manage the list
           </p>
@@ -134,20 +173,35 @@ export function DoctorsPage() {
       ) : (
         <DoctorsGrid>
           {doctors.map((doctor) => (
-            <DoctorCard key={doctor.id} doctor={doctor} onEdit={(d) => openDialog({ mode: 'edit', doctor: d })} />
+            <DoctorCard
+              key={doctor.id}
+              doctor={doctor}
+              onEdit={(d) => openDialog({ mode: 'edit', doctor: d })}
+              onDelete={(d) => openDialog({ mode: 'delete', doctor: d })}
+            />
           ))}
         </DoctorsGrid>
       )}
 
       {dialog && (
-        <Modal title={dialog.mode === 'edit' ? 'Edit doctor' : 'Add doctor'} onClose={closeDialog}>
-          <DoctorForm
-            initialValues={dialog.mode === 'edit' ? dialog.doctor : undefined}
-            submitLabel={dialog.mode === 'edit' ? 'Save changes' : 'Add doctor'}
-            onSubmit={onSave}
-            onCancel={closeDialog}
-            serverError={saveError}
-          />
+        <Modal title={DIALOG_TITLES[dialog.mode]} onClose={closeDialog}>
+          {dialog.mode === 'delete' ? (
+            <DeleteDoctorConfirm
+              doctor={dialog.doctor}
+              isDeleting={isDeleting}
+              error={dialogError}
+              onConfirm={() => void onConfirmDelete()}
+              onCancel={closeDialog}
+            />
+          ) : (
+            <DoctorForm
+              initialValues={dialog.mode === 'edit' ? dialog.doctor : undefined}
+              submitLabel={dialog.mode === 'edit' ? 'Save changes' : 'Add doctor'}
+              onSubmit={onSave}
+              onCancel={closeDialog}
+              serverError={dialogError}
+            />
+          )}
         </Modal>
       )}
     </section>
