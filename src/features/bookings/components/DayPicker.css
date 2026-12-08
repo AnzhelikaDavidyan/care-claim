@@ -1,0 +1,69 @@
+.day-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.day-picker__day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+/* The radio stays in the page for keyboard and screen readers; the label is what you see. */
+.day-picker__input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: inherit;
+}
+
+.day-picker__day:hover {
+  border-color: var(--color-primary);
+}
+
+.day-picker__day:has(:checked) {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.day-picker__day:has(:focus-visible) {
+  outline: 3px solid rgb(47 91 234 / 35%);
+  outline-offset: 1px;
+}
+
+.day-picker__day:has(:disabled) {
+  border-style: dashed;
+  border-color: var(--color-border);
+  background: transparent;
+  color: var(--color-text-subtle);
+  cursor: not-allowed;
+}
+
+.day-picker__weekday {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.day-picker__date {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.day-picker__closed {
+  font-size: 11px;
+}
